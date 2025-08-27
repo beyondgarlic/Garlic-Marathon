@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>의성 마늘 마라톤</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #87CEEB; /* Sky Blue */
+        }
+        canvas {
+            display: block;
+        }
+        #info-container {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: white;
+            background-color: rgba(0, 0, 0, 0.5);
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 1.2em;
+            text-shadow: 2px 2px 4px #000000;
+        }
+        .ui-screen {
+             position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            color: white;
+            background-color: rgba(0, 0, 0, 0.8);
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            width: 90%;
+            max-width: 500px;
+        }
+        #start-screen-container {
+             background-color: transparent;
+             box-shadow: none;
+             padding: 0;
+        }
+        #game-over-screen {
+            display: none;
+        }
+        #game-over-screen h1 {
+            font-size: 2.5em;
+            margin: 0;
+            text-shadow: 3px 3px 6px #000000;
+        }
+        #final-score {
+            font-size: 1.5em;
+            margin: 15px 0;
+        }
+        #leaderboard-container {
+            margin: 20px 0;
+        }
+        #leaderboard-container h2 {
+            margin: 0 0 10px 0;
+            font-size: 1.8em;
+        }
+        #leaderboard {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            font-size: 1.1em;
+            min-height: 280px; /* Prevent layout shift */
+        }
+        #leaderboard li {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 10px;
+            border-radius: 5px;
+        }
+        #leaderboard li:nth-child(odd) {
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+        #high-score-form {
+            margin-top: 15px;
+        }
+        #player-name {
+            padding: 10px;
+            font-size: 1em;
+            border-radius: 5px;
+            border: none;
+            margin-right: 10px;
+        }
+        #submit-score {
+            padding: 10px 20px;
+            font-size: 1em;
+            cursor: pointer;
+            border: none;
+            border-radius: 5px;
+            background-color: #FFC107;
+            color: #333;
+        }
+        #restart-button {
+            margin-top: 20px;
+            padding: 15px 30px;
+            font-size: 1.5em;
+            cursor: pointer;
+            border: none;
+            border-radius: 10px;
+            background-color: #4CAF50;
+            color: white;
+            transition: background-color 0.3s;
+        }
+        #restart-button:hover {
+            background-color: #45a049;
+        }
+        #start-screen h1 {
+            font-size: 3.5rem;
+            text-shadow: 3px 3px 8px #000;
+        }
+        #start-screen p {
+            font-size: 1.2rem;
+            margin-top: 0;
+        }
+        #start-button {
+            padding: 1rem 2rem;
+            font-size: 1.5rem;
+            background-color: #FFC107;
+            color: #333;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        #start-button:hover {
+            transform: scale(1.05);
+        }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div id="info-container" style="display: none;">
+        <div>생존 시간: <span id="score">0</span>초</div>
+        <div>무적 모드: <span id="invincible-timer">OFF</span></div>
+    </div>
+
+    <div id="ui-container" class="ui-screen">
+        <div id="start-screen-container">
+             <div id="start-screen">
+                <h1>의성 마늘 마라톤</h1>
+                <p>키보드 방향키(←, →, ↑, ↓)를 사용하여 마늘을 조종하세요.<br>장애물을 피하고 흑마늘을 먹어 무적이 되세요!</p>
+                <button id="start-button">게임 시작</button>
+            </div>
+            <div id="game-over-screen">
+                <h1>게임 오버</h1>
+                <div id="final-score"></div>
+                <div id="high-score-form" style="display: none;">
+                    <p>10위 안에 드셨습니다! 이름을 입력하세요.</p>
+                    <input type="text" id="player-name" placeholder="이름" maxlength="10">
+                    <button id="submit-score">기록 저장</button>
+                </div>
+                <button id="restart-button">다시 시작</button>
+            </div>
+        </div>
+        <div id="leaderboard-container">
+            <h2>🏆 명예의 전당 🏆</h2>
+            <ol id="leaderboard"></ol>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script type="module">
+        // Firebase SDK
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+        import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+        // --- Firebase 설정 ---
+        let db, auth;
+        let leaderboardUnsubscribe; // 실시간 리스너 구독 해제 함수
+        let currentLeaderboard = [];
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'garlic-marathon-default';
+        
+        async function initializeFirebase() {
+            try {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        console.log("User is signed in:", user.uid);
+                        listenToLeaderboard();
+                    } else {
+                        console.log("User is signed out.");
+                    }
+                });
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+            } catch (error) {
+                console.error("Firebase initialization error:", error);
+                // Firebase 초기화 실패 시 로컬 모드로 전환하거나 사용자에게 알림
+                alert("랭킹 서버에 연결할 수 없습니다. 로컬 모드로 실행됩니다.");
+            }
+        }
+
+
+        // --- 기본 설정 ---
+        let scene, camera, renderer, player, clock;
+        let obstacles = [], powerUps = [], clouds = [], waterPlanes = [];
+        let score = 0;
+        let startTime = 0;
+        let isGameOver = true;
+        let isFalling = false;
+        let isInvincible = false;
+        let invincibleTimeout;
+        let invincibleTimerInterval = null;
+        let isMoving = false;
+        let invincibleParticles = null;
+        
+        const keys = {
+            ArrowUp: false,
+            ArrowDown: false,
+            ArrowLeft: false,
+            ArrowRight: false
+        };
+
+        const gameSpeed = { current: 0.2, max: 1.0, increment: 0.0001 };
+        const playerSpeed = 0.3;
+        const laneWidth = 5;
+        const laneCount = 3;
+        const pathWidth = laneWidth * laneCount;
+        const worldBounds = {
+            left: -pathWidth / 2,
+            right: pathWidth / 2,
+            front: -20,
+            back: 20
+        };
+
+        // --- UI 요소 ---
+        const infoContainer = document.getElementById('info-container');
+        const uiContainer = document.getElementById('ui-container');
+        const scoreElement = document.getElementById('score');
+        const invincibleTimerElement = document.getElementById('invincible-timer');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const finalScoreElement = document.getElementById('final-score');
+        const highScoreForm = document.getElementById('high-score-form');
+        const playerNameInput = document.getElementById('player-name');
+        const submitScoreButton = document.getElementById('submit-score');
+        const leaderboardList = document.getElementById('leaderboard');
+        const restartButton = document.getElementById('restart-button');
+        const startScreen = document.getElementById('start-screen');
+        const startButton = document.getElementById('start-button');
+        
+        // --- 초기화 함수 ---
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+            clock = new THREE.Clock();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 6, 12);
+            camera.lookAt(0, 2, 0);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            document.body.appendChild(renderer.domElement);
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+            scene.add(ambientLight);
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+            directionalLight.position.set(-100, 100, -100);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            scene.add(directionalLight);
+            createSun();
+            for (let i = 0; i < 15; i++) createCloud();
+            createGround();
+            createWater();
+            createPlayer();
+            window.addEventListener('keydown', handleKeyDown);
+            window.addEventListener('keyup', handleKeyUp);
+            window.addEventListener('resize', onWindowResize);
+            restartButton.addEventListener('click', restartGame);
+            startButton.addEventListener('click', startGame);
+            submitScoreButton.addEventListener('click', handleScoreSubmit);
+        }
+
+        function createSun() {
+            const sunGeometry = new THREE.SphereGeometry(20, 32, 32);
+            const sunMaterial = new THREE.MeshBasicMaterial({ color: 0xfdfbd3 });
+            const sun = new THREE.Mesh(sunGeometry, sunMaterial);
+            sun.position.set(-200, 100, -300);
+            scene.add(sun);
+        }
+
+        function createCloud() {
+            const cloud = new THREE.Group();
+            const cloudMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+            const puff1 = new THREE.Mesh(new THREE.SphereGeometry(3, 16, 16), cloudMaterial);
+            puff1.position.set(0, 0, 0);
+            const puff2 = new THREE.Mesh(new THREE.SphereGeometry(2, 16, 16), cloudMaterial);
+            puff2.position.set(2.5, -1, 1);
+            const puff3 = new THREE.Mesh(new THREE.SphereGeometry(2.5, 16, 16), cloudMaterial);
+            puff3.position.set(-2.5, 0, -0.5);
+            cloud.add(puff1, puff2, puff3);
+            cloud.position.set((Math.random() - 0.5) * 300, Math.random() * 20 + 40, (Math.random() - 0.5) * 300 - 150);
+            clouds.push(cloud);
+            scene.add(cloud);
+        }
+
+        function createGround() {
+            const groundGeometry = new THREE.PlaneGeometry(pathWidth, 300, 10, 100);
+            const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x556B2F });
+            const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+        }
+
+        function createWater() {
+            const waterGeometry = new THREE.PlaneGeometry(200, 300, 50, 50);
+            waterGeometry.setAttribute('originalPosition', waterGeometry.attributes.position.clone());
+            const waterMaterial = new THREE.MeshStandardMaterial({ color: 0x1ca3ec, transparent: true, opacity: 0.8, roughness: 0.2, metalness: 0.1 });
+            const waterLeft = new THREE.Mesh(waterGeometry, waterMaterial);
+            waterLeft.rotation.x = -Math.PI / 2;
+            waterLeft.position.set(-100 - (pathWidth / 2), -0.2, 0);
+            const waterRight = new THREE.Mesh(waterGeometry.clone(), waterMaterial);
+            waterRight.rotation.x = -Math.PI / 2;
+            waterRight.position.set(100 + (pathWidth / 2), -0.2, 0);
+            scene.add(waterLeft, waterRight);
+            waterPlanes.push(waterLeft, waterRight);
+        }
+
+        function createPlayer() {
+            player = new THREE.Group();
+            player.scale.set(0.6, 0.6, 0.6);
+            const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0xf0e8d8 });
+            const darkBrownMaterial = new THREE.MeshStandardMaterial({ color: 0x5C4033 });
+            const goldMaterial = new THREE.MeshStandardMaterial({ color: 0xFFD700, metalness: 0.8, roughness: 0.3 });
+            const redMaterial = new THREE.MeshStandardMaterial({ color: 0xC41E3A });
+            const yellowMaterial = new THREE.MeshStandardMaterial({ color: 0xFFFF00 });
+            const bodyGeometry = new THREE.SphereGeometry(1.5, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.9);
+            const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+            body.scale.y = 1.2;
+            body.position.y = 1.5;
+            body.castShadow = true;
+            player.add(body);
+            const crown = new THREE.Group();
+            const crownBaseGeo = new THREE.CylinderGeometry(1.2, 1.3, 0.5, 16);
+            const crownBase = new THREE.Mesh(crownBaseGeo, goldMaterial);
+            crown.add(crownBase);
+            for (let i = 0; i < 6; i++) {
+                const prongGeo = new THREE.ConeGeometry(0.2, 0.6, 8);
+                const prong = new THREE.Mesh(prongGeo, goldMaterial);
+                const angle = (i / 6) * Math.PI * 2;
+                prong.position.set(Math.cos(angle) * 1.1, 0.5, Math.sin(angle) * 1.1);
+                prong.rotation.z = Math.PI / 16;
+                crown.add(prong);
+            }
+            crown.position.y = 3.2;
+            player.add(crown);
+            const capeGeo = new THREE.CylinderGeometry(1.2, 1.8, 2.5, 16, 1, true, 0, Math.PI);
+            const cape = new THREE.Mesh(capeGeo, redMaterial);
+            cape.position.y = 1.5;
+            cape.position.z = -0.5;
+            cape.rotation.y = Math.PI / 2;
+            player.add(cape);
+            player.leftArm = new THREE.Group();
+            player.rightArm = new THREE.Group();
+            player.leftLeg = new THREE.Group();
+            player.rightLeg = new THREE.Group();
+            const armGeo = new THREE.CylinderGeometry(0.2, 0.2, 1, 8);
+            const handGeo = new THREE.SphereGeometry(0.3, 8, 8);
+            const legGeo = new THREE.CylinderGeometry(0.25, 0.25, 1.2, 8);
+            const footGeo = new THREE.BoxGeometry(0.5, 0.4, 0.8);
+            const leftArmMesh = new THREE.Mesh(armGeo, bodyMaterial);
+            leftArmMesh.position.y = -0.5;
+            const leftHand = new THREE.Mesh(handGeo, yellowMaterial);
+            leftHand.position.y = -1;
+            player.leftArm.add(leftArmMesh, leftHand);
+            player.leftArm.position.set(-1.4, 2.2, 0);
+            player.add(player.leftArm);
+            const rightArmMesh = new THREE.Mesh(armGeo, bodyMaterial);
+            rightArmMesh.position.y = -0.5;
+            const rightHand = new THREE.Mesh(handGeo, yellowMaterial);
+            rightHand.position.y = -1;
+            player.rightArm.add(rightArmMesh, rightHand);
+            player.rightArm.position.set(1.4, 2.2, 0);
+            player.add(player.rightArm);
+            const leftLegMesh = new THREE.Mesh(legGeo, bodyMaterial);
+            leftLegMesh.position.y = -0.6;
+            const leftFoot = new THREE.Mesh(footGeo, darkBrownMaterial);
+            leftFoot.position.y = -1.2;
+            leftFoot.position.z = 0.2;
+            player.leftLeg.add(leftLegMesh, leftFoot);
+            player.leftLeg.position.set(-0.6, 1.2, 0);
+            player.add(player.leftLeg);
+            const rightLegMesh = new THREE.Mesh(legGeo, bodyMaterial);
+            rightLegMesh.position.y = -0.6;
+            const rightFoot = new THREE.Mesh(footGeo, darkBrownMaterial);
+            rightFoot.position.y = -1.2;
+            rightFoot.position.z = 0.2;
+            player.rightLeg.add(rightLegMesh, rightFoot);
+            player.rightLeg.position.set(0.6, 1.2, 0);
+            player.add(player.rightLeg);
+            player.rotation.y = Math.PI;
+            scene.add(player);
+        }
+
+        function createAppleObstacle() {
+            const apple = new THREE.Group();
+            const redMaterial = new THREE.MeshStandardMaterial({ color: 0xff0000 });
+            const bodyGeo = new THREE.SphereGeometry(1.2, 32, 16);
+            const body = new THREE.Mesh(bodyGeo, redMaterial);
+            body.castShadow = true;
+            apple.add(body);
+            apple.userData.type = 'apple';
+            apple.userData.size = 1.2;
+            return apple;
+        }
+
+        function createPlumObstacle() {
+            const plum = new THREE.Group();
+            const purpleMaterial = new THREE.MeshStandardMaterial({ color: 0x8A2BE2 });
+            const bodyGeo = new THREE.SphereGeometry(1.0, 32, 16);
+            const body = new THREE.Mesh(bodyGeo, purpleMaterial);
+            body.castShadow = true;
+            plum.add(body);
+            plum.userData.type = 'plum';
+            plum.userData.size = 1.0;
+            return plum;
+        }
+        
+        function createPeachObstacle() {
+            const peach = new THREE.Group();
+            const peachMaterial = new THREE.MeshStandardMaterial({ color: 0xFFDAB9 });
+            const bodyGeo = new THREE.SphereGeometry(1.4, 32, 16);
+            const body = new THREE.Mesh(bodyGeo, peachMaterial);
+            body.castShadow = true;
+            peach.add(body);
+            peach.userData.type = 'peach';
+            peach.userData.size = 1.4;
+            return peach;
+        }
+
+        function createRiceObstacle() {
+            const rice = new THREE.Group();
+            const whiteMaterial = new THREE.MeshStandardMaterial({ color: 0xf5f5f5 });
+            const bodyGeo = new THREE.SphereGeometry(0.7, 16, 8);
+            const body = new THREE.Mesh(bodyGeo, whiteMaterial);
+            body.scale.y = 2.0;
+            body.castShadow = true;
+            rice.add(body);
+            rice.userData.type = 'rice';
+            rice.userData.size = 1.8;
+            return rice;
+        }
+
+        function createChiliObstacle() {
+            const chili = new THREE.Group();
+            chili.scale.set(0.9, 0.9, 0.9);
+            const redMaterial = new THREE.MeshStandardMaterial({ color: 0xDC143C });
+            const greenMaterial = new THREE.MeshStandardMaterial({ color: 0x228B22 });
+            const bodyPoints = [];
+            for (let i = 0; i < 10; i++) {
+                bodyPoints.push(new THREE.Vector2(Math.sin(i * 0.2) * (10 - i) * 0.15, (i - 5) * 0.3));
+            }
+            const bodyGeo = new THREE.LatheGeometry(bodyPoints, 20);
+            const body = new THREE.Mesh(bodyGeo, redMaterial);
+            body.position.y = 1.5;
+            chili.add(body);
+            const stemGeo = new THREE.CylinderGeometry(0.1, 0.3, 0.5, 8);
+            const stem = new THREE.Mesh(stemGeo, greenMaterial);
+            stem.position.y = 3.2;
+            chili.add(stem);
+            chili.leftArm = new THREE.Group();
+            chili.rightArm = new THREE.Group();
+            chili.leftLeg = new THREE.Group();
+            chili.rightLeg = new THREE.Group();
+            const limbGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.8, 8);
+            const leftArmMesh = new THREE.Mesh(limbGeo, redMaterial);
+            chili.leftArm.add(leftArmMesh);
+            chili.leftArm.position.set(-0.8, 2, 0);
+            chili.leftArm.rotation.z = Math.PI / 4;
+            const rightArmMesh = new THREE.Mesh(limbGeo, redMaterial);
+            chili.rightArm.add(rightArmMesh);
+            chili.rightArm.position.set(0.8, 2, 0);
+            chili.rightArm.rotation.z = -Math.PI / 4;
+            const leftLegMesh = new THREE.Mesh(limbGeo, redMaterial);
+            chili.leftLeg.add(leftLegMesh);
+            chili.leftLeg.position.set(-0.4, 0.8, 0);
+            const rightLegMesh = new THREE.Mesh(limbGeo, redMaterial);
+            chili.rightLeg.add(rightLegMesh);
+            chili.rightLeg.position.set(0.4, 0.8, 0);
+            chili.add(chili.leftArm, chili.rightArm, chili.leftLeg, chili.rightLeg);
+            chili.castShadow = true;
+            chili.userData.type = 'chili';
+            chili.userData.size = 1.8;
+            chili.userData.isAnimated = true;
+            return chili;
+        }
+
+        function createBlackGarlicPowerUp() {
+            const blackGarlic = new THREE.Group();
+            const brownMaterial = new THREE.MeshStandardMaterial({ color: 0x5C4033 });
+            const bodyGeo = new THREE.SphereGeometry(1.2, 32, 16);
+            const body = new THREE.Mesh(bodyGeo, brownMaterial);
+            body.castShadow = true;
+            blackGarlic.add(body);
+            blackGarlic.userData.type = 'black_garlic';
+            blackGarlic.userData.size = 1.2;
+            return blackGarlic;
+        }
+
+        function createObstacle() {
+            const obstacleCreators = [createAppleObstacle, createPlumObstacle, createPeachObstacle, createChiliObstacle, createRiceObstacle];
+            const createRandomObstacle = obstacleCreators[Math.floor(Math.random() * obstacleCreators.length)];
+            const obstacle = createRandomObstacle();
+            const lane = Math.floor(Math.random() * laneCount) - Math.floor(laneCount / 2);
+            obstacle.position.set(lane * laneWidth, 0, -150);
+            if (obstacle.userData.type !== 'chili' && obstacle.userData.type !== 'rice') {
+                obstacle.position.y = obstacle.userData.size / 2;
+            } else if (obstacle.userData.type === 'rice') {
+                obstacle.position.y = 1.5;
+            }
+            obstacles.push(obstacle);
+            scene.add(obstacle);
+        }
+        
+        function createPowerUp() {
+            const powerUp = createBlackGarlicPowerUp();
+            const lane = Math.floor(Math.random() * laneCount) - Math.floor(laneCount / 2);
+            powerUp.position.set(lane * laneWidth, 1, -150);
+            powerUps.push(powerUp);
+            scene.add(powerUp);
+        }
+
+        function createInvincibilityEffect() {
+            const particleCount = 100;
+            const particles = new THREE.BufferGeometry();
+            const positions = new Float32Array(particleCount * 3);
+            const material = new THREE.PointsMaterial({ color: 0xffff00, size: 0.2, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+            for (let i = 0; i < particleCount * 3; i++) {
+                positions[i] = (Math.random() - 0.5) * 4;
+            }
+            particles.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            invincibleParticles = new THREE.Points(particles, material);
+            invincibleParticles.userData.velocities = [];
+            for (let i = 0; i < particleCount; i++) {
+                invincibleParticles.userData.velocities.push((Math.random() - 0.5) * 0.1, (Math.random()) * 0.1, (Math.random() - 0.5) * 0.1);
+            }
+            player.add(invincibleParticles);
+        }
+
+        // --- 리더보드 로직 ---
+        function listenToLeaderboard() {
+            if (!db) return;
+            const leaderboardCol = collection(db, `artifacts/${appId}/public/data/leaderboard`);
+            const q = query(leaderboardCol, orderBy("score", "desc"), limit(10));
+
+            if (leaderboardUnsubscribe) {
+                leaderboardUnsubscribe();
+            }
+
+            leaderboardUnsubscribe = onSnapshot(q, (querySnapshot) => {
+                currentLeaderboard = [];
+                querySnapshot.forEach((doc) => {
+                    currentLeaderboard.push(doc.data());
+                });
+                displayLeaderboard(currentLeaderboard);
+            }, (error) => {
+                console.error("Error listening to leaderboard:", error);
+            });
+        }
+
+        function checkAndDisplayLeaderboard(currentScore) {
+            const isHighScore = currentLeaderboard.length < 10 || currentScore > currentLeaderboard[currentLeaderboard.length - 1].score;
+            
+            displayLeaderboard(currentLeaderboard);
+
+            if (isHighScore) {
+                highScoreForm.style.display = 'block';
+                restartButton.style.display = 'none';
+            } else {
+                highScoreForm.style.display = 'none';
+                restartButton.style.display = 'block';
+            }
+        }
+
+        function displayLeaderboard(board) {
+            leaderboardList.innerHTML = '';
+            for(let i = 0; i < 10; i++) {
+                const entry = board[i];
+                const li = document.createElement('li');
+                if (entry) {
+                    li.innerHTML = `<span>${i + 1}. ${entry.name}</span><span>${entry.score}초</span>`;
+                } else {
+                     li.innerHTML = `<span>${i + 1}. -</span><span>-</span>`;
+                }
+                leaderboardList.appendChild(li);
+            }
+        }
+        
+        async function handleScoreSubmit() {
+            if (!db) {
+                alert("서버에 연결되지 않았습니다.");
+                return;
+            }
+            const name = playerNameInput.value.trim();
+            if (!name) {
+                alert('이름을 입력해주세요!');
+                return;
+            }
+            submitScoreButton.disabled = true;
+            try {
+                const leaderboardCol = collection(db, `artifacts/${appId}/public/data/leaderboard`);
+                await addDoc(leaderboardCol, { name: name, score: score, createdAt: new Date() });
+            } catch (error) {
+                console.error("Error adding document: ", error);
+                alert("점수 등록에 실패했습니다.");
+            }
+            
+            highScoreForm.style.display = 'none';
+            restartButton.style.display = 'block';
+            submitScoreButton.disabled = false;
+        }
+
+
+        // --- 게임 로직 ---
+        function startGame() {
+            isGameOver = false;
+            isFalling = false;
+            startTime = Date.now();
+            score = 0;
+            uiContainer.style.display = 'none';
+            infoContainer.style.display = 'block';
+            animate();
+        }
+
+        function restartGame() {
+            score = 0;
+            gameSpeed.current = 0.2;
+            scoreElement.textContent = 0;
+            player.position.set(0, 0, 0);
+            player.rotation.set(0, Math.PI, 0);
+            player.visible = true;
+            obstacles.forEach(obs => scene.remove(obs));
+            powerUps.forEach(p => scene.remove(p));
+            obstacles = [];
+            powerUps = [];
+            deactivateInvincibility();
+            if(invincibleTimeout) clearTimeout(invincibleTimeout);
+            if(invincibleTimerInterval) clearInterval(invincibleTimerInterval);
+            isGameOver = false;
+            isFalling = false;
+            clock.start();
+            startGame();
+        }
+
+        function gameOver() {
+            if(isGameOver) return;
+            isGameOver = true;
+            clock.stop();
+            if(invincibleTimerInterval) clearInterval(invincibleTimerInterval);
+
+            infoContainer.style.display = 'none';
+            uiContainer.style.display = 'block';
+            startScreen.style.display = 'none';
+            gameOverScreen.style.display = 'block';
+
+            finalScoreElement.textContent = `최종 기록: ${score}초`;
+            checkAndDisplayLeaderboard(score);
+        }
+
+        function activateInvincibility() {
+            if (isInvincible) clearTimeout(invincibleTimeout);
+            if (invincibleTimerInterval) clearInterval(invincibleTimerInterval);
+            isInvincible = true;
+            player.children[0].material.emissive.setHex(0xffff00);
+            if (!invincibleParticles) createInvincibilityEffect();
+            invincibleParticles.visible = true;
+            let timeLeft = 10;
+            invincibleTimerElement.textContent = `${timeLeft}초`;
+            invincibleTimerInterval = setInterval(() => {
+                timeLeft--;
+                invincibleTimerElement.textContent = `${timeLeft}초`;
+                if (timeLeft <= 0) clearInterval(invincibleTimerInterval);
+            }, 1000);
+            invincibleTimeout = setTimeout(() => {
+                deactivateInvincibility();
+            }, 10000);
+        }
+        
+        function deactivateInvincibility() {
+            isInvincible = false;
+            player.children[0].material.emissive.setHex(0x000000);
+            invincibleTimerElement.textContent = 'OFF';
+            if (invincibleParticles) invincibleParticles.visible = false;
+            if (invincibleTimerInterval) {
+                clearInterval(invincibleTimerInterval);
+                invincibleTimerInterval = null;
+            }
+        }
+
+        // --- 업데이트 및 애니메이션 ---
+        function updateWater() {
+            const time = clock.getElapsedTime();
+            waterPlanes.forEach(water => {
+                const positions = water.geometry.attributes.position.array;
+                const originalPositions = water.geometry.attributes.originalPosition.array;
+                for (let i = 0; i < positions.length; i += 3) {
+                    const x = originalPositions[i];
+                    const y = originalPositions[i+1];
+                    positions[i+2] = Math.sin(x * 0.1 + time) * 0.3 + Math.sin(y * 0.1 + time) * 0.3;
+                }
+                water.geometry.attributes.position.needsUpdate = true;
+            });
+        }
+
+        function updateClouds() {
+            clouds.forEach(cloud => {
+                cloud.position.x += 0.03;
+                if (cloud.position.x > 200) cloud.position.x = -200;
+            });
+        }
+
+        function updatePlayerAnimation() {
+            isMoving = keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight;
+            const time = clock.getElapsedTime();
+            if (isFalling) return;
+            if (isMoving) {
+                const angle = time * 15;
+                player.leftArm.rotation.x = Math.sin(angle) * 0.8;
+                player.rightArm.rotation.x = -Math.sin(angle) * 0.8;
+                player.leftLeg.rotation.x = -Math.sin(angle) * 0.8;
+                player.rightLeg.rotation.x = Math.sin(angle) * 0.8;
+                player.position.y = Math.abs(Math.sin(angle * 0.5)) * 0.2;
+            } else {
+                player.leftArm.rotation.x = THREE.MathUtils.lerp(player.leftArm.rotation.x, 0, 0.1);
+                player.rightArm.rotation.x = THREE.MathUtils.lerp(player.rightArm.rotation.x, 0, 0.1);
+                player.leftLeg.rotation.x = THREE.MathUtils.lerp(player.leftLeg.rotation.x, 0, 0.1);
+                player.rightLeg.rotation.x = THREE.MathUtils.lerp(player.rightLeg.rotation.x, 0, 0.1);
+                player.position.y = THREE.MathUtils.lerp(player.position.y, 0, 0.1);
+            }
+        }
+
+        function updateObstacleAnimation(obstacle) {
+             const time = clock.getElapsedTime();
+             const angle = time * 10;
+             obstacle.leftArm.rotation.x = Math.sin(angle) * 0.5;
+             obstacle.rightArm.rotation.x = -Math.sin(angle) * 0.5;
+             obstacle.leftLeg.rotation.x = -Math.sin(angle) * 0.5;
+             obstacle.rightLeg.rotation.x = Math.sin(angle) * 0.5;
+             obstacle.position.y = Math.abs(Math.sin(angle)) * 0.3;
+        }
+
+        function updateInvincibilityEffect() {
+            if (!isInvincible || !invincibleParticles) return;
+            const positions = invincibleParticles.geometry.attributes.position.array;
+            const velocities = invincibleParticles.userData.velocities;
+            for (let i = 0; i < positions.length; i += 3) {
+                positions[i] += velocities[i];
+                positions[i+1] += velocities[i+1];
+                positions[i+2] += velocities[i+2];
+                if (positions[i+1] > 5 || positions[i+1] < -1) {
+                    positions[i] = (Math.random() - 0.5) * 2;
+                    positions[i+1] = 1.5;
+                    positions[i+2] = (Math.random() - 0.5) * 2;
+                }
+            }
+            invincibleParticles.geometry.attributes.position.needsUpdate = true;
+            invincibleParticles.material.size = 0.2 + Math.sin(clock.getElapsedTime() * 10) * 0.1;
+        }
+
+        function update() {
+            if (isFalling) {
+                player.position.y -= 0.2;
+                player.rotation.x += 0.05;
+                player.rotation.z += 0.05;
+                if (player.position.y < -10) {
+                    player.visible = false;
+                    gameOver();
+                }
+                return;
+            }
+            
+            if (keys.ArrowLeft) player.position.x -= playerSpeed;
+            if (keys.ArrowRight) player.position.x += playerSpeed;
+            if (keys.ArrowUp && player.position.z > worldBounds.front) player.position.z -= playerSpeed;
+            if (keys.ArrowDown && player.position.z < worldBounds.back) player.position.z += playerSpeed;
+
+            if (player.position.x < worldBounds.left - 0.5 || player.position.x > worldBounds.right + 0.5) {
+                if (!isInvincible) isFalling = true;
+            }
+
+            updateWater();
+            updateClouds();
+            updatePlayerAnimation();
+            updateInvincibilityEffect();
+
+            if (Math.random() < 0.025) createObstacle();
+            obstacles.forEach((obstacle, index) => {
+                obstacle.position.z += gameSpeed.current;
+                if (obstacle.userData.isAnimated) updateObstacleAnimation(obstacle);
+                const distance = player.position.distanceTo(obstacle.position);
+                if (distance < 0.9 + obstacle.userData.size) {
+                    if (!isInvincible) gameOver();
+                }
+                if (obstacle.position.z > camera.position.z) {
+                    scene.remove(obstacle);
+                    obstacles.splice(index, 1);
+                }
+            });
+
+            if (Math.random() < 0.0025) createPowerUp();
+            powerUps.forEach((powerUp, index) => {
+                powerUp.position.z += gameSpeed.current;
+                const distance = player.position.distanceTo(powerUp.position);
+                if (distance < 0.9 + powerUp.userData.size) {
+                    activateInvincibility();
+                    scene.remove(powerUp);
+                    powerUps.splice(index, 1);
+                }
+                if (powerUp.position.z > camera.position.z) {
+                    scene.remove(powerUp);
+                    powerUps.splice(index, 1);
+                }
+            });
+
+            score = Math.floor((Date.now() - startTime) / 1000);
+            scoreElement.textContent = score;
+            if (gameSpeed.current < gameSpeed.max) gameSpeed.current += gameSpeed.increment;
+        }
+
+        function animate() {
+            if (isGameOver && !isFalling) return;
+            requestAnimationFrame(animate);
+            update();
+            renderer.render(scene, camera);
+        }
+
+        // --- 이벤트 핸들러 ---
+        function handleKeyDown(event) {
+            if (keys.hasOwnProperty(event.key)) keys[event.key] = true;
+        }
+        function handleKeyUp(event) {
+            if (keys.hasOwnProperty(event.key)) keys[event.key] = false;
+        }
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- 초기화 실행 ---
+        init();
+        initializeFirebase();
+
+    </script>
+</body>
+</html>
